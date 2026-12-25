@@ -1,6 +1,7 @@
 MIT License
 
-Copyright (c) 2026 Denis Korolev
+Copyright (c) 2026 The authors of "Block-sparse Gauss--Newton optimization of
+finite basis physics-informed neural networks"
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal

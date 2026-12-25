@@ -12,8 +12,24 @@ loop with live per-iteration output.
 | 3 | [`03_mixed_elliptic_periodic.ipynb`](03_mixed_elliptic_periodic.ipynb) | Mixed elliptic, periodic coefficient | Sparse direct (cuDSS) | GPU + cuDSS + FEM reference |
 | 4 | [`04_mixed_elliptic_diagonal.ipynb`](04_mixed_elliptic_diagonal.ipynb) | Mixed elliptic, diagonal coefficient | Sparse direct (cuDSS) | GPU + cuDSS + FEM reference |
 
-Notebook 2 is pure JAX — no cuDSS — so it is the one to start with if the direct
-solver stack is not installed.
+Notebook 2 is pure JAX — its install cell does not even fetch cuDSS or Spineax —
+so it is the one to start with, and the fallback whenever the direct-solver
+stack will not build.
+
+## If Spineax fails to build
+
+Spineax compiles nanobind extensions against the jaxlib headers, so it breaks
+whenever JAX moves past what its `dev` branch supports. The install cell prints
+pip's real output and does **not** abort the notebook. Two ways forward:
+
+1. **Pin JAX.** Set `JAX_PIN` at the top of the install cell to a version that
+   worked, e.g. `JAX_PIN = "==0.8.0"`, delete the marker file
+   (`!rm -f /content/.fbpinn_*_v*`) and re-run from the top.
+2. **Use notebook 2**, which solves the same problem with PCG and needs none of
+   that stack.
+
+The package itself imports fine without cuDSS; only `make_direct_solve_stage`
+raises, and it does so with an install message.
 
 ## Cell structure
 
