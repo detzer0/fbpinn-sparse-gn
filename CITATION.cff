@@ -6,7 +6,7 @@ message: >-
 type: software
 authors:
   - name: "TODO: add authors before publishing"
-repository-code: "https://github.com/detzer0/fbpinns_sparse_gn"
+repository-code: "https://github.com/detzer0/fbpinn-sparse-gn"
 license: MIT
 version: 0.1.0
 keywords:

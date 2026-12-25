@@ -54,7 +54,7 @@ unchanged in every case.
 
   `make_direct_solve_stage` now imports it lazily and raises an install
   message if cuDSS or Spineax is missing. Keeping the import lazy is what lets
-  the package import on a CPU-only machine.
+  the package import wherever those optional dependencies are absent.
 
 * `README.md` and `pyproject.toml` were empty; the package had no metadata and
   could not be installed with `pip install -e .`.
@@ -104,10 +104,11 @@ Logical groups inside a module are separated by banner comments:
 
 ## Verification
 
-`tests/` reproduces the structural invariants on CPU in well under a minute:
-the `takes` contract, partition of unity, colouring orthogonality, both AD modes
-against a dense Jacobian, both Gramian storages against a dense Gramian, PCG
-with every preconditioner, and a Gauss&ndash;Newton step that descends.
+`tests/` reproduces the structural invariants in well under a minute, without
+needing cuDSS: the `takes` contract, partition of unity, colouring
+orthogonality, both AD modes against a dense Jacobian, both Gramian storages
+against a dense Gramian, PCG with every preconditioner, and a
+Gauss&ndash;Newton step that descends.
 
 ```bash
 pytest -q        # 35 passed

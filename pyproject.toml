@@ -49,7 +49,7 @@ dev = [
 ]
 
 [project.urls]
-Repository = "https://github.com/detzer0/fbpinns_sparse_gn"
+Repository = "https://github.com/detzer0/fbpinn-sparse-gn"
 
 [tool.setuptools.packages.find]
 where = ["src"]

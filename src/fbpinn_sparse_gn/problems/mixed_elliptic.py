@@ -53,6 +53,7 @@ __all__ = [
     "make_hard_constraint",
     "compute_takes_for_points",
     "build_context",
+    "make_classical_adam_backend",
 ]
 
 
@@ -700,4 +701,194 @@ def build_context(
         "quadrature_reference_sums": reference_sums,
         "coefficient_vmap": coefficient_vmap,
         "forcing_vmap": forcing_vmap,
+    }
+
+
+# ======================================================================
+# Adam baseline (classical PINN gradient)
+# ======================================================================
+
+
+def make_classical_adam_backend(
+    context,
+    *,
+    params_template,
+    m,
+    activation,
+    coefficient_scalar,
+    flux_weight,
+    drift_vector=(1.0, 0.0),
+    hard_constraint="polynomial",
+    a_wall=25.0,
+    dtype="float64",
+):
+    """Standard-PINN loss and gradient for the mixed system, for Adam.
+
+    The two branches are evaluated on the flat ``(point, active subdomain)``
+    pair list with batched ``einsum`` and ``segment_sum``; ``grad u`` and
+    ``div phi`` come from one forward-mode JVP per coordinate direction, and
+    the parameter gradient from a single ``jax.value_and_grad``.  No colouring,
+    no padding -- the comparison is against how a first-order PINN code would
+    actually be written.
+
+    Inputs
+    ------
+    context : dict
+        Output of :func:`build_context`.
+    params_template : pytree
+        ``{"field": ..., "flux": ...}``, fixing the structure.
+    m : int
+        Number of subdomains ``K``.
+    activation : callable
+        Hidden-layer activation.
+    coefficient_scalar : callable
+        Per-point ``K^eps``; vmapped here over the batch.
+    flux_weight : float
+        ``lambda_flux``.
+    drift_vector : tuple, optional
+        ``e_1`` or ``e_2``.
+    hard_constraint, a_wall : optional
+        Must match the context, or the two losses will disagree.
+    dtype : str, optional
+        ``"float32"`` or ``"float64"``.
+
+    Outputs
+    -------
+    dict
+        ``name``, ``description``, ``dtype``, ``loss``, ``value_and_grad`` and
+        ``make_data``.
+    """
+    from ..training import make_unravel_keep_dtype
+
+    dtype = jnp.dtype(dtype)
+
+    xmin = jnp.asarray(np.asarray(context["ps"][0]), dtype=dtype)
+    xmax = jnp.asarray(np.asarray(context["ps"][1]), dtype=dtype)
+    centres = 0.5 * (xmin + xmax)
+    half_widths = 0.5 * (xmax - xmin)
+
+    unravel = make_unravel_keep_dtype(params_template, m)
+
+    flux_weight_d = jnp.asarray(flux_weight, dtype=dtype)
+    drift_d = jnp.asarray(drift_vector, dtype=dtype)
+
+    wall_scale_d = (
+        None
+        if str(hard_constraint).strip().lower() == "polynomial"
+        else jnp.asarray(a_wall, dtype=dtype)
+    )
+
+    coefficient_batched = jax.vmap(coefficient_scalar, in_axes=0)
+
+    def dist(X):
+        """Identical to ``hard_constraint_factor``, batched over points."""
+        x1, x2 = X[:, 0], X[:, 1]
+        polynomial = 16.0 * x1 * (1.0 - x1) * x2 * (1.0 - x2)
+
+        if wall_scale_d is None:
+            return polynomial
+
+        return jnp.tanh(wall_scale_d * polynomial)
+
+    def branch_values(branch_params, X, m_take, n_take):
+        """One FBPINN branch at every point, via the sorted pair list."""
+        xn = (X[n_take] - centres[m_take]) / half_widths[m_take]
+
+        h = xn
+
+        for W, b in branch_params[:-1]:
+            h = activation(jnp.einsum("sij,sj->si", W[m_take], h) + b[m_take])
+
+        W, b = branch_params[-1]
+        pair_values = jnp.einsum("sij,sj->si", W[m_take], h) + b[m_take]
+
+        window = jnp.where(
+            jnp.all(jnp.abs(xn) < 1.0, axis=1),
+            jnp.prod(((1.0 + jnp.cos(jnp.pi * xn)) / 2.0) ** 2, axis=1),
+            0.0,
+        )
+
+        n_points = X.shape[0]
+        numerator = jax.ops.segment_sum(
+            pair_values * window[:, None],
+            n_take,
+            n_points,
+            indices_are_sorted=True,
+        )
+        denominator = jax.ops.segment_sum(
+            window, n_take, n_points, indices_are_sorted=True
+        )
+
+        return numerator / jnp.maximum(
+            denominator[:, None], _DENOMINATOR_FLOOR
+        )
+
+    def field_values(params, X, m_take, n_take):
+        return branch_values(params["field"], X, m_take, n_take)[:, 0] * dist(X)
+
+    def flux_values(params, X, m_take, n_take):
+        return branch_values(params["flux"], X, m_take, n_take)
+
+    def mixed_quantities(params, X, m_take, n_take):
+        """``phi``, ``grad u`` and ``div phi`` from one JVP per direction."""
+        u_fn = lambda Y: field_values(params, Y, m_take, n_take)
+        phi_fn = lambda Y: flux_values(params, Y, m_take, n_take)
+
+        gradient_columns = []
+        divergence = jnp.zeros((X.shape[0],), dtype=X.dtype)
+        phi_value = None
+
+        for j in range(X.shape[1]):
+            direction = jnp.zeros_like(X).at[:, j].set(1.0)
+
+            _, du = jax.jvp(u_fn, (X,), (direction,))
+            phi_primal, dphi = jax.jvp(phi_fn, (X,), (direction,))
+
+            if phi_value is None:
+                phi_value = phi_primal
+
+            gradient_columns.append(du)
+            divergence = divergence + dphi[:, j]
+
+        return phi_value, jnp.stack(gradient_columns, axis=1), divergence
+
+    def loss(theta, data):
+        X, m_take, n_take, forcing = data
+        params = unravel(theta)
+
+        phi, grad_u, div_phi = mixed_quantities(params, X, m_take, n_take)
+
+        conservation = -div_phi - forcing
+        constitutive = phi - coefficient_batched(X)[:, None] * (
+            grad_u + drift_d[None, :]
+        )
+
+        return 0.5 * jnp.mean(
+            conservation**2
+            + flux_weight_d * jnp.sum(constitutive**2, axis=1)
+        )
+
+    def make_data(cloud):
+        """Flatten the padded active sets into a sorted pair list."""
+        takes_np = cloud["takes_np"]
+        n_idx, slot = np.nonzero(takes_np >= 0)
+        m_idx = takes_np[n_idx, slot]
+
+        return (
+            jnp.asarray(cloud["X"], dtype=dtype),
+            jnp.asarray(m_idx, dtype=jnp.int32),
+            jnp.asarray(n_idx, dtype=jnp.int32),
+            jnp.asarray(cloud["forcing"], dtype=dtype),
+        )
+
+    return {
+        "name": "classical",
+        "description": (
+            "classical AD: pair-list field/flux FBPINN, spatial JVPs, "
+            f"value_and_grad ({dtype.name})"
+        ),
+        "dtype": dtype,
+        "loss": loss,
+        "value_and_grad": jax.value_and_grad(loss),
+        "make_data": make_data,
     }

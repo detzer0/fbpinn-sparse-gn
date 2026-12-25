@@ -41,7 +41,11 @@ from ..derivatives import laplace_2d
 from ..gn_utils import pack_params_by_subdomain
 from ..model import fbpinn_scalar, model_fns_from
 
-__all__ = ["make_frequency_problem", "build_context"]
+__all__ = [
+    "make_frequency_problem",
+    "build_context",
+    "make_classical_adam_backend",
+]
 
 
 def make_frequency_problem(n_freq):
@@ -425,4 +429,136 @@ def build_context(
         "takes_test": takes_test,
         "truth_test": truth_test,
         "u_and_laplacian_test": u_and_laplacian_test,
+    }
+
+
+# ======================================================================
+# Adam baseline (classical PINN gradient)
+# ======================================================================
+
+
+def make_classical_adam_backend(
+    context,
+    *,
+    params_template,
+    m,
+    activation,
+    dtype="float32",
+):
+    """Standard-PINN loss and gradient, for the Adam comparison.
+
+    This is deliberately *not* the Gauss--Newton pipeline: the FBPINN is
+    evaluated on the flat list of ``(point, active subdomain)`` pairs with
+    batched ``einsum`` and ``segment_sum``, the Laplacian comes from nested
+    forward-mode JVPs in ``x``, and the gradient from a single
+    ``jax.value_and_grad``.  No colouring and no padding -- exactly how a
+    first-order PINN code would compute it, so the comparison is fair.
+
+    Inputs
+    ------
+    context : dict
+        Output of :func:`build_context`.
+    params_template : pytree
+        Fixes the pytree structure for the dtype-preserving unravel.
+    m : int
+        Number of subdomains ``K``.
+    activation : callable
+        Hidden-layer activation.
+    dtype : str, optional
+        ``"float32"`` (the usual choice for first-order PINN training, and much
+        faster on most GPUs) or ``"float64"``.
+
+    Outputs
+    -------
+    dict
+        ``name``, ``description``, ``dtype``, ``loss``, ``value_and_grad`` and
+        ``make_data`` (cloud -> the tuple the loss consumes).
+    """
+    from ..training import make_unravel_keep_dtype
+
+    dtype = jnp.dtype(dtype)
+
+    xmin = jnp.asarray(np.asarray(context["ps"][0]), dtype=dtype)
+    xmax = jnp.asarray(np.asarray(context["ps"][1]), dtype=dtype)
+    centres = 0.5 * (xmin + xmax)
+    half_widths = 0.5 * (xmax - xmin)
+    sigma = jnp.asarray(context["sigma_constraint"], dtype=dtype)
+
+    unravel = make_unravel_keep_dtype(params_template, m)
+
+    def dist(X):
+        """Hard-constraint factor on a whole batch of points."""
+        return jnp.prod(jnp.tanh(X / sigma) * jnp.tanh((1.0 - X) / sigma), axis=1)
+
+    def u_values(params, X, m_take, n_take):
+        """FBPINN value at every point, one row per (point, subdomain) pair."""
+        xn = (X[n_take] - centres[m_take]) / half_widths[m_take]
+
+        h = xn
+
+        for W, b in params[:-1]:
+            h = activation(jnp.einsum("sij,sj->si", W[m_take], h) + b[m_take])
+
+        W, b = params[-1]
+        v = (jnp.einsum("sij,sj->si", W[m_take], h) + b[m_take])[:, 0]
+
+        window = jnp.where(
+            jnp.all(jnp.abs(xn) < 1.0, axis=1),
+            jnp.prod(((1.0 + jnp.cos(jnp.pi * xn)) / 2.0) ** 2, axis=1),
+            0.0,
+        )
+
+        # Partition of unity as two segment sums (n_take is sorted).
+        n_points = X.shape[0]
+        numerator = jax.ops.segment_sum(
+            v * window, n_take, n_points, indices_are_sorted=True
+        )
+        denominator = jax.ops.segment_sum(
+            window, n_take, n_points, indices_are_sorted=True
+        )
+
+        return numerator / denominator * dist(X)
+
+    def laplacian(params, X, m_take, n_take):
+        """Lap u by nesting two JVPs per coordinate direction."""
+        u = lambda Y: u_values(params, Y, m_take, n_take)
+
+        total = jnp.zeros(X.shape[0], dtype=X.dtype)
+
+        for j in range(X.shape[1]):
+            direction = jnp.zeros_like(X).at[:, j].set(1.0)
+            du = lambda Y, d=direction: jax.jvp(u, (Y,), (d,))[1]
+            total = total + jax.jvp(du, (X,), (direction,))[1]
+
+        return total
+
+    def loss(theta, data):
+        X, m_take, n_take, forcing = data
+        residual = -laplacian(unravel(theta), X, m_take, n_take) - forcing
+
+        return 0.5 * jnp.mean(residual * residual)
+
+    def make_data(cloud):
+        """Flatten the padded active sets into a sorted pair list."""
+        takes_np = cloud["takes_np"]
+        n_idx, slot = np.nonzero(takes_np >= 0)  # row-major: n_idx sorted
+        m_idx = takes_np[n_idx, slot]
+
+        return (
+            jnp.asarray(cloud["X"], dtype=dtype),
+            jnp.asarray(m_idx, dtype=jnp.int32),
+            jnp.asarray(n_idx, dtype=jnp.int32),
+            jnp.asarray(cloud["forcing"], dtype=dtype),
+        )
+
+    return {
+        "name": "classical",
+        "description": (
+            "classical AD: pair-list FBPINN, nested-JVP Laplacian, "
+            f"value_and_grad ({dtype.name})"
+        ),
+        "dtype": dtype,
+        "loss": loss,
+        "value_and_grad": jax.value_and_grad(loss),
+        "make_data": make_data,
     }

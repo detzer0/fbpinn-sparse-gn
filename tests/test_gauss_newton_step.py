@@ -1,7 +1,7 @@
-"""The Gauss--Newton iteration end to end, without a GPU.
+"""The Gauss--Newton iteration end to end.
 
 The direct solver needs cuDSS, so these tests drive the full iteration through
-the iterative branch and check the properties that matter: the step is a
+the pure-JAX iterative branch and check the properties that matter: the step is a
 descent direction, the line search decreases the loss, and a handful of
 iterations actually reduce the residual.
 """

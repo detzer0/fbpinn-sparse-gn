@@ -393,10 +393,13 @@ def plot_convergence_grid(
     row_keys : sequence
         One row per key.
     column_specs : sequence[dict]
-        Per column: ``title``, ``xlabel`` and optional ``integer_x`` and
-        ``limits_from`` (the column index whose data sets the shared ordinate).
+        Per column: ``title``, ``xlabel`` and optional ``integer_x``,
+        ``limits_from`` (the column index whose data sets the shared ordinate)
+        and ``series_keys`` (series for this column only, overriding the
+        global list -- used when the left panel shows residual norms and the
+        others show errors).
     series_keys : sequence
-        Curves drawn in every panel.
+        Curves drawn in every panel, unless a column overrides them.
     row_labels : dict, optional
         Rotated label drawn beside each row.
     series_labels : dict, optional
@@ -414,16 +417,27 @@ def plot_convergence_grid(
     -------
     (fig, axes)
     """
-    colors, markers = assign_series_styles(series_keys, colors, markers)
     row_labels = row_labels or {}
     series_labels = series_labels or {}
     n_columns = len(column_specs)
+
+    # Series may differ per column; style every key that appears anywhere.
+    column_series = [
+        tuple(spec.get("series_keys", series_keys)) for spec in column_specs
+    ]
+    all_series = list(series_keys)
+
+    for keys in column_series:
+        all_series.extend(k for k in keys if k not in all_series)
+
+    colors, markers = assign_series_styles(all_series, colors, markers)
 
     # --- Shared ordinate limits per column (and optionally per row) ---
     limits = {}
 
     for column_index, spec in enumerate(column_specs):
         source = spec.get("limits_from", column_index)
+        source_series = column_series[source]
 
         for row_key in row_keys:
             key = column_index if share_y_across_rows else (row_key, column_index)
@@ -435,7 +449,7 @@ def plot_convergence_grid(
             arrays = [
                 curves(name, series_key, source)[1]
                 for name in group
-                for series_key in series_keys
+                for series_key in source_series
             ]
             limits[key] = positive_log_limits(arrays)
 
@@ -460,7 +474,7 @@ def plot_convergence_grid(
         for row_index, row_key in enumerate(row_keys):
             max_iteration = 0.0
 
-            for series_key in series_keys:
+            for series_key in column_series[0]:
                 x, _ = curves(row_key, series_key, 0)
 
                 if x.size:
@@ -470,7 +484,7 @@ def plot_convergence_grid(
                 axis = axes[row_index, column_index]
                 axis.set_box_aspect(0.78)
 
-                for series_key in series_keys:
+                for series_key in column_series[column_index]:
                     x, y = curves(row_key, series_key, column_index)
 
                     if x.size == 0:
@@ -560,13 +574,13 @@ def plot_convergence_grid(
                 markeredgewidth=0.4,
                 label=series_labels.get(key, str(key)),
             )
-            for key in series_keys
+            for key in all_series
         ]
         fig.legend(
             handles=legend_handles,
             loc="upper center",
             bbox_to_anchor=(0.5, 0.958 if n_rows > 2 else 0.935),
-            ncol=len(series_keys),
+            ncol=min(len(all_series), 4),
             columnspacing=1.8,
             handlelength=2.4,
             handletextpad=0.55,

@@ -51,12 +51,13 @@ does not reach on the same problems in the same wall time.
 ## Installation
 
 ```bash
-git clone https://github.com/detzer0/fbpinns_sparse_gn.git
-cd fbpinns_sparse_gn
+git clone https://github.com/detzer0/fbpinn-sparse-gn.git
+cd fbpinn-sparse-gn
 pip install -e .
 ```
 
-The core package is pure JAX and runs on CPU. The two optional pieces are:
+All experiments in the paper were run on an NVIDIA A100. The two pieces to add
+for a GPU run are:
 
 ```bash
 # GPU (CUDA 12)
@@ -143,17 +144,21 @@ imports the heavy lifting from this package and keeps the parts a reader should
 *see* — hyperparameters, Gramian assembly, solver launch, and the training loop
 with live output — in the notebook itself.
 
-| # | Notebook | Benchmark | Linear solver |
-|---|----------|-----------|---------------|
-| 1 | [`01_poisson_multiscale_direct.ipynb`](notebooks/01_poisson_multiscale_direct.ipynb) | Multiscale Poisson | Sparse direct (cuDSS) |
-| 2 | [`02_poisson_multiscale_iterative.ipynb`](notebooks/02_poisson_multiscale_iterative.ipynb) | Multiscale Poisson | PCG + Schwarz preconditioners |
-| 3 | [`03_mixed_elliptic_periodic.ipynb`](notebooks/03_mixed_elliptic_periodic.ipynb) | Mixed elliptic, periodic coefficient | Sparse direct (cuDSS) |
-| 4 | [`04_mixed_elliptic_diagonal.ipynb`](notebooks/04_mixed_elliptic_diagonal.ipynb) | Mixed elliptic, diagonal coefficient | Sparse direct (cuDSS) |
+| # | Notebook | Benchmark | Linear solver | |
+|---|----------|-----------|---------------|---|
+| 1 | [`01_poisson_multiscale_direct.ipynb`](notebooks/01_poisson_multiscale_direct.ipynb) | Multiscale Poisson | Sparse direct (cuDSS) | [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/detzer0/fbpinn-sparse-gn/blob/main/notebooks/01_poisson_multiscale_direct.ipynb) |
+| 2 | [`02_poisson_multiscale_iterative.ipynb`](notebooks/02_poisson_multiscale_iterative.ipynb) | Multiscale Poisson | PCG + Schwarz preconditioners | [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/detzer0/fbpinn-sparse-gn/blob/main/notebooks/02_poisson_multiscale_iterative.ipynb) |
+| 3 | [`03_mixed_elliptic_periodic.ipynb`](notebooks/03_mixed_elliptic_periodic.ipynb) | Mixed elliptic, periodic coefficient | Sparse direct (cuDSS) | [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/detzer0/fbpinn-sparse-gn/blob/main/notebooks/03_mixed_elliptic_periodic.ipynb) |
+| 4 | [`04_mixed_elliptic_diagonal.ipynb`](notebooks/04_mixed_elliptic_diagonal.ipynb) | Mixed elliptic, diagonal coefficient | Sparse direct (cuDSS) | [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/detzer0/fbpinn-sparse-gn/blob/main/notebooks/04_mixed_elliptic_diagonal.ipynb) |
 
 All four follow the same phase structure, one logical phase per cell:
-**environment → install → imports → hyperparameters → decomposition →
-problem & context → colourings → Gramian & solver → training (live) →
-tables → convergence figures → solution vs. reference.**
+**environment → install → imports → hyperparameters → problem & context →
+colourings → Gramian & solver → training (live) → Adam baseline → tables →
+convergence figures → solution vs. reference.**
+
+Notebook 2 is pure JAX, so it runs without the cuDSS stack. Defaults reproduce
+the paper configuration — see [`notebooks/README.md`](notebooks/README.md) for
+how to shrink one for a quick trial.
 
 ---
 
@@ -226,7 +231,7 @@ Fuller version with cross-references: [`docs/notation.md`](docs/notation.md).
 ## Repository layout
 
 ```
-fbpinns_sparse_gn/
+fbpinn-sparse-gn/
 ├── src/fbpinn_sparse_gn/
 │   ├── decomposition.py     overlapping partition, windows, zonal sampling, active sets
 │   ├── networks.py          local subdomain networks (FCN)
@@ -283,11 +288,11 @@ pip install -e ".[dev]"
 pytest -q
 ```
 
-The suite runs on CPU and covers the structural invariants that the method rests
-on: the `takes` contract, partition of unity, colouring orthogonality, both AD
-modes against a dense Jacobian, both Gramian storages against a dense Gramian,
-PCG with every preconditioner, and a Gauss&ndash;Newton step that actually
-descends.
+The suite is lightweight and needs no cuDSS, so it runs anywhere in under a
+minute. It covers the structural invariants the method rests on: the `takes`
+contract, partition of unity, colouring orthogonality, both AD modes against a
+dense Jacobian, both Gramian storages against a dense Gramian, PCG with every
+preconditioner, and a Gauss&ndash;Newton step that actually descends.
 
 ---
 

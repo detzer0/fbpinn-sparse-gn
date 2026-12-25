@@ -71,9 +71,9 @@ def normalize_linear_solver_method(method):
 def _import_cudss_solver():
     """Import ``CuDSSSolver`` lazily, with an actionable error message.
 
-    cuDSS and Spineax are optional, GPU-only dependencies.  Importing them at
-    module import time would make the whole package unusable on a CPU-only
-    machine, so the import happens the first time a direct stage is built.
+    cuDSS and Spineax are optional dependencies.  Importing them at module
+    import time would make the package fail to import wherever they are not
+    installed, so the import happens the first time a direct stage is built.
     """
     try:
         from spineax.cudss.solver import CuDSSSolver
