@@ -1,0 +1,42 @@
+# ---- Python ----
+__pycache__/
+*.py[cod]
+*.so
+.Python
+build/
+dist/
+*.egg-info/
+.eggs/
+.venv/
+venv/
+env/
+
+# ---- Testing and tooling ----
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+
+# ---- Notebooks ----
+.ipynb_checkpoints/
+# Keep notebooks in the tree, but strip bulky execution output before
+# committing (see docs/contributing notes in the README).
+
+# ---- Reference data (fetched, not tracked; see data/README.md) ----
+data/reference/
+*.npy
+*.npz
+!docs/assets/*.npz
+
+# ---- Generated results ----
+results/
+figures/*.png
+figures/*.pdf
+!docs/assets/*.png
+
+# ---- Editors and OS ----
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
