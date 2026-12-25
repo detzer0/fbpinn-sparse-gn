@@ -24,6 +24,12 @@ every iteration.  Two branches share that pattern:
 
 from __future__ import annotations
 
+import ctypes
+import glob
+import os
+import site
+import sysconfig
+
 import jax
 import jax.numpy as jnp
 
@@ -43,6 +49,7 @@ from .preconditioners import (
 )
 
 __all__ = [
+    "find_cudss_library",
     "normalize_linear_solver_method",
     "make_direct_solve_stage",
     "make_iterative_solve_stage",
@@ -68,6 +75,70 @@ def normalize_linear_solver_method(method):
 # ======================================================================
 
 
+def find_cudss_library():
+    """Locate ``libcudss.so`` inside the installed NVIDIA wheels.
+
+    The pip wheel does not put cuDSS on the loader path, and its install
+    location has moved between releases, so the library is found by searching
+    site-packages rather than assumed.
+
+    Outputs
+    -------
+    str or None
+        Full path to the most specific ``libcudss.so*`` found, or ``None``.
+    """
+    roots = set()
+
+    for key in ("purelib", "platlib"):
+        path = sysconfig.get_paths().get(key)
+
+        if path:
+            roots.add(path)
+
+    try:
+        roots.update(site.getsitepackages())
+    except AttributeError:  # pragma: no cover - virtualenv without the hook
+        pass
+
+    candidates = []
+
+    for root in roots:
+        nvidia = os.path.join(root, "nvidia")
+
+        if os.path.isdir(nvidia):
+            candidates.extend(
+                glob.glob(os.path.join(nvidia, "**", "libcudss.so*"), recursive=True)
+            )
+
+    if not candidates:
+        return None
+
+    # Prefer a versioned soname (libcudss.so.1) over the bare symlink.
+    candidates.sort(key=lambda path: (path.count(".so") and len(path)), reverse=True)
+
+    return candidates[0]
+
+
+def _preload_cudss():
+    """Load libcudss with RTLD_GLOBAL so the Spineax extension can resolve it.
+
+    Without this the extension import fails with an undefined-symbol or
+    "cannot open shared object file" error, because the wheel's lib directory
+    is not on LD_LIBRARY_PATH.
+    """
+    library = find_cudss_library()
+
+    if library is None:
+        return None
+
+    try:
+        ctypes.CDLL(library, mode=ctypes.RTLD_GLOBAL)
+    except OSError:  # pragma: no cover - depends on the runtime
+        return None
+
+    return library
+
+
 def _import_cudss_solver():
     """Import ``CuDSSSolver`` lazily, with an actionable error message.
 
@@ -75,15 +146,26 @@ def _import_cudss_solver():
     import time would make the package fail to import wherever they are not
     installed, so the import happens the first time a direct stage is built.
     """
+    _preload_cudss()
+
     try:
         from spineax.cudss.solver import CuDSSSolver
     except ImportError as error:  # pragma: no cover - depends on the runtime
         raise ImportError(
             "The sparse direct solver needs NVIDIA cuDSS and the Spineax "
             "interface, which are GPU-only optional dependencies.\n"
-            "  pip install nvidia-cudss-cu12\n"
+            "\n"
+            "  pip install 'nvidia-cudss-cu12<1.0'\n"
             "  pip install --no-build-isolation "
             "git+https://github.com/johnviljoen/spineax.git@dev\n"
+            "\n"
+            "The cuDSS version matters: Spineax searches for libcudss.so.0, "
+            ".12 or .13, so a cuDSS 1.x wheel (libcudss.so.1) makes its CMake "
+            "configure step fail with\n"
+            "  Could not find ENV_CUDSS_PATH using the following names: ...\n"
+            "Either install cuDSS < 1.0, or pass the library explicitly:\n"
+            "  CMAKE_ARGS=-DENV_CUDSS_PATH=/path/to/libcudss.so.1 pip install ...\n"
+            "\n"
             "Use make_iterative_solve_stage() for a pure-JAX alternative."
         ) from error
 

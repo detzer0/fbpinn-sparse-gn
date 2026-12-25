@@ -18,18 +18,33 @@ stack will not build.
 
 ## If Spineax fails to build
 
-Spineax compiles nanobind extensions against the jaxlib headers, so it breaks
-whenever JAX moves past what its `dev` branch supports. The install cell prints
-pip's real output and does **not** abort the notebook. Two ways forward:
+The usual cause is the **cuDSS version**. Spineax's `CMakeLists.txt` searches for
+`libcudss.so.0`, `.12` or `.13`; cuDSS 1.x ships `libcudss.so.1`, which that list
+does not match, and the configure step dies with
 
-1. **Pin JAX.** Set `JAX_PIN` at the top of the install cell to a version that
-   worked, e.g. `JAX_PIN = "==0.8.0"`, delete the marker file
+```
+CMake Error at CMakeLists.txt:113 (find_library):
+  Could not find ENV_CUDSS_PATH using the following names: cudss, libcudss,
+  libcudss.so, libcudss.so.0, libcudss.so.13, libcudss.so.12
+```
+
+The install cell handles this two ways: it pins `CUDSS_PIN =
+"nvidia-cudss-cu12<1.0"`, and it locates `libcudss.so` wherever the wheel put it
+and passes `-DENV_CUDSS_PATH=<path>` to CMake, which makes `find_library()` skip
+its name list entirely.
+
+If it still fails, the cell prints pip's verbose output and keeps going rather
+than aborting. Then:
+
+1. Try a different `CUDSS_PIN` at the top of the install cell, delete the marker
    (`!rm -f /content/.fbpinn_*_v*`) and re-run from the top.
-2. **Use notebook 2**, which solves the same problem with PCG and needs none of
-   that stack.
+2. Try `JAX_PIN`, also at the top, if the error is a compile failure rather than
+   a missing library.
+3. Use **notebook 2**, which needs none of this stack.
 
-The package itself imports fine without cuDSS; only `make_direct_solve_stage`
-raises, and it does so with an install message.
+At runtime the package calls `ctypes.CDLL(libcudss, RTLD_GLOBAL)` before
+importing Spineax, because the wheel does not put cuDSS on the loader path.
+`fbpinn_sparse_gn.solvers.find_cudss_library()` reports where it found it.
 
 ## Cell structure
 
