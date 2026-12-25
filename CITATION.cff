@@ -1,0 +1,26 @@
+cff-version: 1.2.0
+title: Block-sparse Gauss--Newton optimization of FBPINNs
+message: >-
+  If you use this software, please cite both the software and the
+  accompanying preprint.
+type: software
+authors:
+  - name: "TODO: add authors before publishing"
+repository-code: "https://github.com/detzer0/fbpinns_sparse_gn"
+license: MIT
+version: 0.1.0
+keywords:
+  - physics-informed neural networks
+  - FBPINN
+  - Gauss-Newton
+  - sparse automatic differentiation
+  - domain decomposition
+  - JAX
+preferred-citation:
+  type: article
+  title: >-
+    Block-sparse Gauss--Newton optimization of finite basis
+    physics-informed neural networks
+  authors:
+    - name: "TODO"
+  year: 2026
