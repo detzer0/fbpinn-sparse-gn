@@ -30,8 +30,7 @@ markdown header stating what it does and the equations it realises.
 | C | Colourings: `C_blk`, `C_col`, `C_row` and the selected AD mode |
 | D | Gramian assembly and the solver stage |
 | E | Training — the explicit Gauss–Newton loop, live |
-| F | Adam baseline (notebook 1) / tables (notebook 2) |
-| G–I | Tables, convergence figure, fields or PCG-iteration figure |
+| F–H | Tables, convergence figure, fields (notebook 1) or PCG-iteration figure (notebook 2) |
 
 **Mixed-elliptic notebooks (3, 4)**
 
@@ -44,8 +43,7 @@ markdown header stating what it does and the equations it realises.
 | D | Colourings (row colouring acts on the three scalar rows per point) |
 | E | Gramian assembly and the direct solver |
 | F | Training — Gauss–Newton, live |
-| G | Adam baseline |
-| H–J | Tables, convergence figure, solution and flux versus the reference |
+| G–I | Tables, convergence figure, solution and flux versus the reference |
 
 ## Running them
 
@@ -65,10 +63,10 @@ Defaults are the paper configuration, which is a serious run:
 | Notebook | Problem size | Budget |
 |---|---|---|
 | 1, 2 | 64×64 subdomains, P = 200,704, N_Ω = 409,600 | 200 GN iterations × 3 overlaps × 5 seeds |
-| 3, 4 | 40×40 subdomains, P = 260,800, N_Ω = 480,000 | 100 GN iterations × 5 seeds, plus 50,000 Adam steps |
+| 3, 4 | 40×40 subdomains, P = 260,800, N_Ω = 480,000 | 100 GN iterations × 5 seeds |
 
 To try one quickly, shrink the hyperparameter cell: set `N_FREQ = 4`,
-`SEEDS = (0,)`, `GN_ITERATIONS = 20`, `ADAM_ITERATIONS = 2000` (or `K_DOM = 10`,
+`SEEDS = (0,)`, `GN_ITERATIONS = 20` (or `K_DOM = 10`,
 `QUADRATURE_CELL_STRIDE = 8` for notebooks 3 and 4).
 
 ## Committing notebooks

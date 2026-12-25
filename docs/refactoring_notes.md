@@ -16,7 +16,7 @@ preconditioner, PCG iterates and the line search.
 | (notebook cells) | `sparse_ad.py` | the forward/reverse AD stages were copied verbatim into every notebook |
 | (notebook cells) | `model.py` | the FBPINN point evaluation was duplicated as `FBPINN` and `fbpinn_branch` |
 | (notebook cells) | `problems/poisson.py`, `problems/mixed_elliptic.py` | PDE definitions and context builders |
-| (notebook cells) | `training.py` | timing, record keeping, the Adam baseline |
+| (notebook cells) | `training.py` | timing, record keeping, first-order baseline |
 | (notebook cells) | `references.py` | the FEM-reference loader |
 | (inside `solvers.py` / `preconditioners.py`) | `krylov.py` | one PCG implementation instead of two |
 

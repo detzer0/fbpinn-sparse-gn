@@ -39,8 +39,8 @@ This package exploits that structure end to end:
   Cholesky (cuDSS) or by **PCG** with additive Schwarz preconditioners.
 
 The result is a Gauss&ndash;Newton step whose cost is governed by the overlap
-geometry rather than by the parameter count, and which reaches accuracies Adam
-does not reach on the same problems in the same wall time.
+geometry rather than by the parameter count, and which reaches accuracies
+first-order methods do not reach on the same problems in the same wall time.
 
 > **Status.** Reference implementation accompanying the preprint. The Poisson and
 > mixed-elliptic benchmarks are complete; the Stokes benchmark is maintained
@@ -153,7 +153,7 @@ with live output — in the notebook itself.
 
 All four follow the same phase structure, one logical phase per cell:
 **environment → install → imports → hyperparameters → problem & context →
-colourings → Gramian & solver → training (live) → Adam baseline → tables →
+colourings → Gramian & solver → training (live) → tables →
 convergence figures → solution vs. reference.**
 
 Notebook 2 is pure JAX, so it runs without the cuDSS stack. Defaults reproduce
@@ -245,7 +245,7 @@ fbpinn-sparse-gn/
 │   ├── preconditioners.py   block Jacobi, cross/king Schwarz, tiled Schwarz
 │   ├── solvers.py           direct (cuDSS) and iterative solve stages
 │   ├── gn_utils.py          parameter packing, line search
-│   ├── training.py          timing, bookkeeping, Adam baseline
+│   ├── training.py          timing, bookkeeping, first-order baseline
 │   ├── references.py        stored FEM reference loader
 │   ├── plotting.py          decomposition, convergence and field figures
 │   ├── problems/
