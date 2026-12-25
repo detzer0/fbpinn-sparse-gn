@@ -56,25 +56,25 @@ markdown header stating what it does and the equations it realises.
 | Part | Contents |
 |---|---|
 | 0–2 | Environment, installation, imports |
-| A | Hyperparameters — the paper configuration, every knob in one place |
-| B | Problem, paired initialisations, overlap contexts |
+| A | Hyperparameters — one configuration, every knob in one place |
+| B | Problem and context |
 | C | Colourings: `C_blk`, `C_col`, `C_row` and the selected AD mode |
 | D | Gramian assembly and the solver stage |
 | E | Training — the explicit Gauss–Newton loop, live |
-| F–H | Tables, convergence figure, fields (notebook 1) or PCG-iteration figure (notebook 2) |
+| F–H | Table, convergence figure, and fields (notebook 1) |
 
 **Mixed-elliptic notebooks (3, 4)**
 
 | Part | Contents |
 |---|---|
 | 0–2 | Environment, installation, imports |
-| A | Load the FEM reference, plot coefficient and reference solution |
+| A | Load the FEM reference |
 | B | Hyperparameters |
-| C | Coefficient, forcing, two-network initialisations, contexts |
+| C | Coefficient, forcing, two-network initialisation, context |
 | D | Colourings (row colouring acts on the three scalar rows per point) |
 | E | Gramian assembly and the direct solver |
 | F | Training — Gauss–Newton, live |
-| G–I | Tables, convergence figure, solution and flux versus the reference |
+| G–I | Table, convergence figure, solution and flux versus the reference |
 
 ## Running them
 
@@ -89,16 +89,22 @@ Set `REFERENCE_ROOT` in Part A, or `$FBPINN_REFERENCE_DIR`, or mount Drive.
 
 ## Defaults and runtime
 
-Defaults are the paper configuration, which is a serious run:
+Each notebook is **one configuration**: `DELTA = 2.0`, one `SEED`, no ablation
+sweep. Notebook 2 is the exception — it loops over `PRECONDITIONERS`, since
+comparing them is its subject; set `PRECONDITIONERS = ("king",)` for a single
+run there too.
 
 | Notebook | Problem size | Budget |
 |---|---|---|
-| 1, 2 | 64×64 subdomains, P = 200,704, N_Ω = 409,600 | 200 GN iterations × 3 overlaps × 5 seeds |
-| 3, 4 | 40×40 subdomains, P = 260,800, N_Ω = 480,000 | 100 GN iterations × 5 seeds |
+| 1, 2 | 64×64 subdomains, P = 200,704, N_Ω = 409,600 | 200 GN iterations |
+| 3, 4 | 40×40 subdomains, P = 260,800, N_Ω = 480,000 | 100 GN iterations |
 
-To try one quickly, shrink the hyperparameter cell: set `N_FREQ = 4`,
-`SEEDS = (0,)`, `GN_ITERATIONS = 20` (or `K_DOM = 10`,
-`QUADRATURE_CELL_STRIDE = 8` for notebooks 3 and 4).
+To try one quickly, shrink the hyperparameter cell: `N_FREQ = 4`,
+`GN_ITERATIONS = 20` (or `K_DOM = 10`, `QUADRATURE_CELL_STRIDE = 8` for
+notebooks 3 and 4).
+
+To sweep overlaps or seeds yourself, wrap Parts B–E in a loop over `DELTA` or
+`SEED` — everything downstream keys off those two names.
 
 ## Committing notebooks
 
