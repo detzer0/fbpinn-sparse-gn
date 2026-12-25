@@ -78,12 +78,14 @@ Without cuDSS everything still works through the **iterative** solver
 
 ## Quickstart
 
-One Gauss&ndash;Newton iteration, in the order the stages actually run:
+A complete Gauss&ndash;Newton run, small enough to finish in **under a minute on
+a laptop** &mdash; no GPU and no cuDSS, since it uses the iterative solver.
+Copy it into a file and run it.
 
 ```python
 import jax, jax.numpy as jnp, numpy as np
 from fbpinn_sparse_gn import (
-    FCN, build_decomposition, compute_colorings, build_sparse_ad_objects,
+    FCN, compute_colorings, build_sparse_ad_objects,
     prepare_block_gramian_recipe, make_block_gramian_blocks_assembler,
     make_iterative_solve_stage, make_line_search_update,
 )
@@ -91,19 +93,21 @@ from fbpinn_sparse_gn.problems import poisson
 
 jax.config.update("jax_enable_x64", True)
 
-n_dom, delta = np.array([16, 16]), 2.0
-m, N_pts = 256, 256 * 100
+n_dom, delta, n_freq = np.array([8, 8]), 2.0, 3      # 8x8 subdomains, overlap 2
+m, layers = 64, [2, 12, 1]                           # K = 64, local network
+N_pts = m * 50                                       # 3,200 collocation points
 
-params  = FCN.init_params([2, 12, 1], m, jax.random.PRNGKey(0))
-problem = poisson.make_frequency_problem(n_freq=4)
+params  = FCN.init_params(layers, m, jax.random.PRNGKey(0))
+problem = poisson.make_frequency_problem(n_freq=n_freq)
 
-# Context: decomposition, zonal cloud, residual, loss, diagnostics.
+# Context = decomposition + zonal cloud + residual + loss + diagnostics.
 ctx = poisson.build_context(
     delta, problem=problem, n_dom=n_dom, params_template=params,
-    network=FCN, activation=jnp.tanh, layer_sizes=[2, 12, 1], N_pts=N_pts,
+    network=FCN, activation=jnp.tanh, layer_sizes=layers,
+    N_pts=N_pts, n_test_fine=64, verbose=False,
 )
 
-# Colourings and the compressed-AD stage (forward or reverse, "auto" picks).
+# Colourings, then the compressed-AD stage ("auto" picks forward or reverse).
 colorings = compute_colorings(
     ctx["cloud"]["takes_np"], n_dom, ctx["block_size"], delta, ad_mode="auto"
 )
@@ -113,7 +117,7 @@ ad = build_sparse_ad_objects(
     residual_scale=ctx["residual_scale"], colorings=colorings,
 )
 
-# Block Gramian + iterative solver + line search.
+# Block Gramian, PCG with king-Schwarz preconditioning, and a line search.
 recipe   = prepare_block_gramian_recipe(ctx["cloud"]["takes_np"], m, ctx["block_size"])
 assemble = make_block_gramian_blocks_assembler(recipe)
 solve, _ = make_iterative_solve_stage(recipe, n_dom, preconditioner_type="king")
@@ -121,19 +125,39 @@ line_search, _ = make_line_search_update(
     loss_fn=ctx["loss_tree"], dtype=ctx["cloud"]["X"].dtype, method="grid"
 )
 
-for k in range(100):
+for k in range(30):
     loss, J_data, r = ad["sparse_ad_stage"](params)   # compressed Jacobian
-    jt_r            = ad["rhs_stage"](J_data, r)      # gradient  Jᵀr
-    blocks          = assemble(J_data, 1e-3)          # Gramian   JᵀJ + μI
+    jt_r            = ad["rhs_stage"](J_data, r)      # gradient  J^T r
+    blocks          = assemble(J_data, 1e-3)          # Gramian   J^T J + mu I
     step, *_        = solve(jt_r, blocks)             # linear solve
     params, eta, loss = line_search(                  # step size
         params, ctx["unravel"](step), current_loss=loss,
         descent_measure=jnp.vdot(jt_r, step),
     )
+    if k % 5 == 0 or k == 29:
+        l1, _, _ = ctx["test_diagnostics"](params)
+        print(f"{k:3d}  loss = {float(loss):.3e}   rel. L1 error = {float(l1):.3e}")
 ```
 
-Swap `make_iterative_solve_stage` for `make_direct_solve_stage` (plus
-`prepare_block_jtj_recipe` / `make_damped_block_jtj_assembler`) to use cuDSS.
+Expected output (about 36 s on a laptop CPU):
+
+```
+  0  loss = 6.779e+04   rel. L1 error = 1.281e+00
+  5  loss = 6.036e+04   rel. L1 error = 1.227e+00
+ 10  loss = 2.173e+04   rel. L1 error = 7.033e-01
+ 15  loss = 7.604e+03   rel. L1 error = 4.168e-01
+ 20  loss = 7.155e+02   rel. L1 error = 5.187e-02
+ 25  loss = 3.285e+00   rel. L1 error = 5.881e-03
+ 29  loss = 2.822e-01   rel. L1 error = 4.581e-03
+```
+
+The loop body is the method: five stages, one line each. Swap
+`make_iterative_solve_stage` for `make_direct_solve_stage` (with
+`prepare_block_jtj_recipe` and `make_damped_block_jtj_assembler`) to use cuDSS
+on a GPU &mdash; that is what notebook 1 does.
+
+Scaling this to the paper's configuration means `n_dom = [64, 64]`,
+`n_freq = 6`, `N_pts = m * 100` and 200 iterations, which needs a GPU.
 
 ---
 
