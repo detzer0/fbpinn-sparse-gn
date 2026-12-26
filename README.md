@@ -60,7 +60,7 @@ cd fbpinn-sparse-gn
 pip install -e .
 ```
 
-All experiments in the paper were run on an NVIDIA A100. The two pieces to add
+All experiments in the supporting paper were run on an NVIDIA A100. The two pieces to add
 for a GPU run are:
 
 ```bash
