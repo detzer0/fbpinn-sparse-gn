@@ -250,7 +250,6 @@ the iteration count but cost time and retained factor memory — use
 | `C_blk`, `C_col`, `C_row` | `num_block_colors`, `num_fwd_colors`, `num_rev_colors` | colour counts |
 | `B_fwd` | `fwd_jvp_batch_size` | JVPs per forward pass |
 | `ε_CG`, `m_max` | `cg_tol`, `cg_maxiter` | PCG stopping rule |
-| `λ_flux` | `flux_weight` | FOSLS constitutive weight |
 
 Fuller version with cross-references: [`docs/notation.md`](docs/notation.md).
 
