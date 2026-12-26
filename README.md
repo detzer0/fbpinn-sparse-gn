@@ -22,29 +22,32 @@
 
 ## Overview
 
-Finite basis physics-informed neural networks (FBPINNs) cover the domain with
-overlapping subdomains, each carrying its own small network, combined through a
-partition of unity. That construction has a consequence this repository is built
-around: **a collocation point only sees the few subdomains whose window is
-nonzero there.** The residual Jacobian is therefore block sparse, and so is the
-Gauss&ndash;Newton Gramian — exactly the structure in the figure above.
+This package implements **block-sparse Gauss&ndash;Newton optimization** for finite
+basis physics-informed neural networks (FBPINNs), with a focus on multiscale PDEs.
 
-This package exploits that structure end to end:
+For large-scale PINNs, evaluating the residual Jacobian, assembling the
+Gauss&ndash;Newton Gramian, and solving the resulting linear system can be
+prohibitively expensive. This is particularly challenging for multiscale PDEs,
+which typically require large numbers of network parameters and collocation points.
 
-* the Jacobian is never formed densely, but evaluated **compressed** with a
-  structurally orthogonal colouring and decompressed in place;
-* the Gramian `G = JᵀJ` is assembled **block by block**, storing only the upper
-  block triangle;
-* the damped system `(JᵀJ + μI) s = Jᵀr` is solved either by a **sparse direct**
-  Cholesky (cuDSS) or by **PCG** with additive Schwarz preconditioners.
+FBPINNs cover the computational domain with overlapping subdomains, each equipped
+with a small neural network. Combining these networks through a partition of unity
+localizes the influence of their parameters, inducing block sparsity in both the
+residual Jacobian and the Gauss&ndash;Newton Gramian, as illustrated in the figure above.
 
-The result is a Gauss&ndash;Newton step whose cost is governed by the overlap
-geometry rather than by the parameter count, and which reaches accuracies
-first-order methods do not reach on the same problems in the same wall time.
+The package exploits this sparsity at every stage of the Gauss&ndash;Newton iteration.
 
-> **Status.** Reference implementation accompanying the preprint. The Poisson and
-> mixed-elliptic benchmarks are complete; the Stokes benchmark is maintained
-> separately by a co-author and will be added later.
+* **Sparse automatic differentiation:** The Jacobian is evaluated in compressed
+  form using graph colouring and decompressed in place, without ever forming a
+  dense matrix.
+* **Block-sparse Gramian assembly:** The Gramian `G = JᵀJ` is assembled block
+  by block, storing only the upper block triangle.
+* **Sparse linear solvers:** The damped system `(JᵀJ + μI) s = Jᵀr` is solved
+  using either sparse direct Cholesky factorization (cuDSS) or PCG with additive
+  Schwarz preconditioners.
+
+This enables Gauss&ndash;Newton optimization of FBPINNs with **over 250,000
+parameters and nearly 500,000 collocation points on a single 80 GB GPU**.
 
 ---
 
