@@ -14,7 +14,6 @@
   <a href="#notebooks">Notebooks</a> &middot;
   <a href="#how-it-works">How it works</a> &middot;
   <a href="#repository-layout">Layout</a> &middot;
-  <a href="#reference-data">Reference data</a> &middot;
   <a href="#citation">Citation</a>
 </p>
 
@@ -287,24 +286,6 @@ fbpinn-sparse-gn/
 └── tests/                   pytest suite (no GPU required)
 ```
 
----
-
-## Reference data
-
-The mixed-elliptic benchmarks are validated against stored P1 FEM references
-(≈370 MB), which are **not** tracked in git. The loader resolves them
-automatically from an explicit path, `$FBPINN_REFERENCE_DIR`, `./data/reference`,
-or a mounted Google Drive:
-
-```python
-from fbpinn_sparse_gn import load_fem_reference
-
-reference = load_fem_reference("periodic")   # or "diagonal"
-print(reference.summary())
-```
-
-See [`data/README.md`](data/README.md) for the hosting options and the exact
-array layout.
 
 ---
 
