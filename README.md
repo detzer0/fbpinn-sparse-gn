@@ -200,10 +200,10 @@ padded array of active subdomain ids per residual row. Everything else is
 derived from `takes`, and it never changes during training:
 
 ```
-takes ──┬─► Jacobian sparsity pattern      (which blocks a row touches)
+takes ──┬─► Jacobian sparsity pattern     
         ├─► block colouring   → forward-mode seeds
         ├─► row colouring     → reverse-mode cotangents
-        └─► Gramian block pattern          (which block pairs are nonzero)
+        └─► Gramian block pattern         
 ```
 
 ### Compressed sparse AD
