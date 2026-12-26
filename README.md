@@ -47,7 +47,8 @@ The package exploits this sparsity at every stage of the Gauss&ndash;Newton iter
   Schwarz preconditioners.
 
 This enables Gauss&ndash;Newton optimization of FBPINNs with **over 250,000
-parameters and nearly 500,000 collocation points on a single 80 GB GPU**.
+parameters and nearly 500,000 collocation points on a single 80 GB GPU**. The algorithm naturally lends itself to multi-GPU parallelization, although
+multi-GPU support has yet to be implemented.
 
 ---
 
